@@ -314,6 +314,49 @@ class TestImmigrationProvenance:
         )
         assert response.status_code == 422
 
+    def test_student_cannot_patch_official_immigration_record(
+        self, client, db_session
+    ):
+        """Reading your own record must not grant write access to it.
+
+        The reviewed path is POST .../immigration/change-requests. A direct
+        PATCH from a student would rewrite the passport/visa identifiers and
+        expiry dates the institution reports on, with no approval and no
+        verification.
+        """
+        student = db_session.query(Student).filter(Student.student_id == "STU-001").first()
+        assert student is not None
+        profile = (
+            db_session.query(ImmigrationProfile)
+            .filter(ImmigrationProfile.student_id == student.id)
+            .first()
+        )
+        if profile is None:
+            profile = ImmigrationProfile(student_id=student.id)
+            db_session.add(profile)
+        profile.passport_number = "OFFICIAL-PATCH-GUARD"
+        db_session.commit()
+
+        _login(client, "student@school.portal")
+        response = client.patch(
+            f"{API}/students/{student.id}/immigration",
+            json={
+                "passport_number": "STUDENT-PATCH",
+                "change_reason": "bypass attempt",
+            },
+        )
+        assert response.status_code == 403, response.text
+        assert response.json()["error"]["code"] == "FORBIDDEN"
+
+        db_session.expire_all()
+        unchanged = (
+            db_session.query(ImmigrationProfile)
+            .filter(ImmigrationProfile.student_id == student.id)
+            .first()
+        )
+        assert unchanged is not None
+        assert unchanged.passport_number == "OFFICIAL-PATCH-GUARD"
+
     def test_document_acceptance_does_not_verify_immigration(self, client, db_session):
         student = db_session.query(Student).filter(Student.student_id == "STU-001").first()
         assert student is not None

@@ -191,6 +191,24 @@ def _check_immigration_access(
                     }
                 },
             )
+        # A student may read their own immigration record but never write it
+        # directly: passport, visa and permit data are institutional records,
+        # and the reviewed path is POST .../immigration/change-requests. Without
+        # this guard a student could silently rewrite the identifiers and
+        # expiry dates the institution reports on.
+        if require_write:
+            raise HTTPException(
+                status_code=http_status.HTTP_403_FORBIDDEN,
+                detail={
+                    "error": {
+                        "code": "FORBIDDEN",
+                        "message": (
+                            "Immigration records cannot be edited directly. "
+                            "Submit a change request for review."
+                        ),
+                    }
+                },
+            )
         return
 
     raise HTTPException(
