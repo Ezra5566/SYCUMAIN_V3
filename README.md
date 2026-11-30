@@ -1,5 +1,7 @@
 # SYCUMAIN V3 — International Student Management Portal
 
+**English** | [简体中文](README.zh.md)
+
 A single web portal for a university international office: student records, academic
 delivery and timetables, campus housing, immigration compliance, documents, and the
 institutional communication around them. It replaces the spreadsheets and separate
