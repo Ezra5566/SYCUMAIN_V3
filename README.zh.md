@@ -6,7 +6,7 @@
 
 本门户为单一机构（沈阳城市学院）构建，部署在其自有基础设施上，由四类用户使用：管理员、管理层、教师和学生。
 
-**状态：** 已验证为可稳定进入机构用户验收测试阶段，局限见 [§16](#16-已知局限与待办事项)。它**尚未**被宣布为可投入生产：没有任何机构数据完成迁移，也未进行过生产部署。上述结论的支撑证据见 [`docs/v3-full-system-functionality-and-usability-verification.md`](docs/v3-full-system-functionality-and-usability-verification.md)。
+**状态：** 已验证为可稳定进入机构用户验收测试阶段，局限见 [§16](#16-已知局限与待办事项)。它**尚未**被宣布为可投入生产：没有任何机构数据完成迁移，也未进行过生产部署。上述结论的支撑证据见 [`docs/v3-full-system-functionality-and-usability-verification.md`](docs/v3-full-system-functionality-and-usability-verification.zh.md)。
 
 ---
 
@@ -295,7 +295,7 @@ python3 scripts/demo_accounts.py --show    # 打印已记录的密码
 
 结果写入 `.demo-credentials.json`（权限 0600，已被 Git 忽略）。登录页的开发环境按钮会提交 `NEXT_PUBLIC_DEMO_PASSWORD`（未设置时使用种子默认值）。轮换会改变账号密码，因此轮换后请用已记录的凭据登录（`scripts/demo_accounts.py --show`），或将 `NEXT_PUBLIC_DEMO_PASSWORD` 设为轮换后的值并重启 web 容器。
 
-除已记录的 CSV 导入器与招生迁移控制台外，本仓库不含其他生产数据导入路径；机构数据迁移是一套独立且需预演的程序——见 [`docs/data-migration.md`](docs/data-migration.md)。
+除已记录的 CSV 导入器与招生迁移控制台外，本仓库不含其他生产数据导入路径；机构数据迁移是一套独立且需预演的程序——见 [`docs/data-migration.md`](docs/data-migration.zh.md)。
 
 ## 12. 测试与验证
 
@@ -356,7 +356,7 @@ CI（`.github/workflows/ci.yml`）在每次推送时运行七个任务：变更�
 * 被拒绝的上传不会留下文档行，也不会留下存储对象。被判定为恶意的上传会记入审计并以 `MALWARE_DETECTED` 拒绝。
 * 下载按文档与角色授权；学生只能看到自己的文档。替换需要填写理由，审核决定会被记录。
 
-配置与完整扫描理由见 [`docs/deployment-v3.md`](docs/deployment-v3.md) §5 与 [`docs/v3-phase-10-stabilization-and-release-hardening-report.md`](docs/v3-phase-10-stabilization-and-release-hardening-report.md) §F。
+配置与完整扫描理由见 [`docs/deployment-v3.md`](docs/deployment-v3.zh.md) §5 与 [`docs/v3-phase-10-stabilization-and-release-hardening-report.md`](docs/v3-phase-10-stabilization-and-release-hardening-report.md) §F。
 
 ## 14. 备份与恢复
 
@@ -380,7 +380,7 @@ COMPOSE_PROJECT=sycumain-v3-prod COMPOSE_FILE=docker-compose.prod.yml \
 ./scripts/restore.sh latest --live --with-storage   # 会提示输入数据库名
 ```
 
-不输入数据库名就无法触及线上数据。恢复顺序、schema 版本前置条件以及回滚不得跨越的边界记录在 [`docs/deployment-v3.md`](docs/deployment-v3.md) §8。
+不输入数据库名就无法触及线上数据。恢复顺序、schema 版本前置条件以及回滚不得跨越的边界记录在 [`docs/deployment-v3.md`](docs/deployment-v3.zh.md) §8。
 
 ## 15. 运行期安全防护
 
@@ -428,16 +428,18 @@ COMPOSE_PROJECT=sycumain-v3-prod COMPOSE_FILE=docker-compose.prod.yml \
 
 ## 文档地图
 
+下方链接指向中文译本；英文原文位于 `docs/<同名>.md`。完整清单与逐文档翻译状态见 [`docs/README.zh.md`](docs/README.zh.md)。
+
 | 文档 | 内容 |
 |---|---|
-| [`docs/v3-full-system-functionality-and-usability-verification.md`](docs/v3-full-system-functionality-and-usability-verification.md) | 本阶段的验证：覆盖了什么、通过了什么、修了什么，以及就绪结论 |
-| [`docs/deployment-v3.md`](docs/deployment-v3.md) | 拓扑、发布流程、密钥、上传、备份/恢复、回滚 |
-| [`docs/data-migration.md`](docs/data-migration.md) | 历史数据迁移与招生迁移控制台 |
+| [`docs/v3-full-system-functionality-and-usability-verification.md`](docs/v3-full-system-functionality-and-usability-verification.zh.md) | 本阶段的验证：覆盖了什么、通过了什么、修了什么，以及就绪结论 |
+| [`docs/deployment-v3.md`](docs/deployment-v3.zh.md) | 拓扑、发布流程、密钥、上传、备份/恢复、回滚 |
+| [`docs/data-migration.md`](docs/data-migration.zh.md) | 历史数据迁移与招生迁移控制台 |
 | [`docs/v3-ci-cd-setup-and-release-workflow.md`](docs/v3-ci-cd-setup-and-release-workflow.md) | CI 任务、发布产物、为何暂缓 CD |
 | [`docs/v3-ci-completion-report.md`](docs/v3-ci-completion-report.md) | 逐任务的 CI 验证证据 |
 | [`docs/v3-phase-10-stabilization-and-release-hardening-report.md`](docs/v3-phase-10-stabilization-and-release-hardening-report.md) | 审计完整性、性能、迁移安全、扫描 |
 | [`docs/scu-timetable-implementation-plan.md`](docs/scu-timetable-implementation-plan.md) | 课表模型与核对 |
 | [`docs/scu-academic-admission-architecture.md`](docs/scu-academic-admission-architecture.md) | 招生事件、培养方案归属与核验 |
-| [`docs/production-readiness-certification-v3.md`](docs/production-readiness-certification-v3.md) | 性能、安全与无障碍认证（CI 前阶段） |
-| [`docs/functional-certification-v3.md`](docs/functional-certification-v3.md) | 模块与角色认证（阶段 6） |
-| [`docs/roadmap.md`](docs/roadmap.md) | 剩余的开发路线图 |
+| [`docs/production-readiness-certification-v3.md`](docs/production-readiness-certification-v3.zh.md) | 性能、安全与无障碍认证（CI 前阶段） |
+| [`docs/functional-certification-v3.md`](docs/functional-certification-v3.zh.md) | 模块与角色认证（阶段 6） |
+| [`docs/roadmap.md`](docs/roadmap.zh.md) | 剩余的开发路线图 |

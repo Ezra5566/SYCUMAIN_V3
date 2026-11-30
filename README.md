@@ -543,16 +543,20 @@ production path seeds demonstration data.
 
 ## Documentation map
 
+A Chinese documentation index with per-document translation status is at
+[`docs/README.zh.md`](docs/README.zh.md). Documents marked *(中文)* have a complete
+Simplified Chinese translation alongside the English original.
+
 | Document | Contents |
 |---|---|
-| [`docs/v3-full-system-functionality-and-usability-verification.md`](docs/v3-full-system-functionality-and-usability-verification.md) | This phase's verification: what was exercised, what passed, what was fixed, and the readiness verdict |
-| [`docs/deployment-v3.md`](docs/deployment-v3.md) | Topology, release procedure, secrets, uploads, backup/restore, rollback |
-| [`docs/data-migration.md`](docs/data-migration.md) | Legacy data migration and the admission migration console |
+| [`docs/v3-full-system-functionality-and-usability-verification.md`](docs/v3-full-system-functionality-and-usability-verification.md) | This phase's verification: what was exercised, what passed, what was fixed, and the readiness verdict — [中文](docs/v3-full-system-functionality-and-usability-verification.zh.md) |
+| [`docs/deployment-v3.md`](docs/deployment-v3.md) | Topology, release procedure, secrets, uploads, backup/restore, rollback — [中文](docs/deployment-v3.zh.md) |
+| [`docs/data-migration.md`](docs/data-migration.md) | Legacy data migration and the admission migration console — [中文](docs/data-migration.zh.md) |
 | [`docs/v3-ci-cd-setup-and-release-workflow.md`](docs/v3-ci-cd-setup-and-release-workflow.md) | CI jobs, release artifacts, why CD is deferred |
 | [`docs/v3-ci-completion-report.md`](docs/v3-ci-completion-report.md) | CI verification evidence, job by job |
 | [`docs/v3-phase-10-stabilization-and-release-hardening-report.md`](docs/v3-phase-10-stabilization-and-release-hardening-report.md) | Audit integrity, performance, migration safety, scanning |
 | [`docs/scu-timetable-implementation-plan.md`](docs/scu-timetable-implementation-plan.md) | Timetable model and reconciliation |
 | [`docs/scu-academic-admission-architecture.md`](docs/scu-academic-admission-architecture.md) | Admission episodes, placements and verification |
-| [`docs/production-readiness-certification-v3.md`](docs/production-readiness-certification-v3.md) | Performance, security and accessibility certification (pre-CI phase) |
-| [`docs/functional-certification-v3.md`](docs/functional-certification-v3.md) | Module and role certification (Phase 6) |
-| [`docs/roadmap.md`](docs/roadmap.md) | Remaining development roadmap |
+| [`docs/production-readiness-certification-v3.md`](docs/production-readiness-certification-v3.md) | Performance, security and accessibility certification (pre-CI phase) — [中文](docs/production-readiness-certification-v3.zh.md) |
+| [`docs/functional-certification-v3.md`](docs/functional-certification-v3.md) | Module and role certification (Phase 6) — [中文](docs/functional-certification-v3.zh.md) |
+| [`docs/roadmap.md`](docs/roadmap.md) | Remaining development roadmap — [中文](docs/roadmap.zh.md) |
