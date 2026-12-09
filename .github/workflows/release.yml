@@ -374,6 +374,10 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
+      # A job-level `permissions:` block replaces every default, so reading this
+      # run's own artifact needs `actions: read` to be named here. Without it
+      # `gh run download` fails with 403 "Resource not accessible by integration".
+      actions: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
