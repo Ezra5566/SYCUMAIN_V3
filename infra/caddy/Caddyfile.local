@@ -15,6 +15,14 @@
 	local_certs
 }
 
+# Explicit plain-HTTP redirect. Caddy's automatic redirect always targets port
+# 443, which is wrong when a rehearsal publishes HTTPS on another host port
+# (for example HTTPS_PORT=8443). This block uses the configured host port, so
+# http://localhost:8080 lands on https://localhost:8443 and not on nothing.
+http://{$SITE_ADDRESS:localhost} {
+	redir https://{$SITE_ADDRESS:localhost}:{$HTTPS_PORT:443}{uri} permanent
+}
+
 {$SITE_ADDRESS:localhost} {
 	encode zstd gzip
 

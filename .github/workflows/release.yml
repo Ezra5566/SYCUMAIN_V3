@@ -130,6 +130,17 @@ jobs:
           echo "head=$head" >> "$GITHUB_OUTPUT"
           echo "Expected schema revision: $head"
 
+      - name: Require the public origin the web bundle is built for
+        # Production runs this published image as-is (docker-compose.prod.yml has
+        # no build step), so a placeholder origin baked in here could not be
+        # corrected at deployment time.
+        if: ${{ vars.APP_ORIGIN == '' }}
+        run: |
+          echo "::error::Repository variable APP_ORIGIN is not set."
+          echo "The web image inlines it into the client bundle. Set it to the"
+          echo "single public https:// origin users visit, then re-run the release."
+          exit 1
+
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Authenticate to GHCR
@@ -165,7 +176,7 @@ jobs:
           # The public origin is baked into the client bundle, so it is supplied
           # per environment at build time. The production value is required.
           build-args: |
-            NEXT_PUBLIC_API_URL=${{ vars.APP_ORIGIN || 'https://portal.example.invalid' }}
+            NEXT_PUBLIC_API_URL=${{ vars.APP_ORIGIN }}
           tags: |
             ${{ steps.meta.outputs.web_image }}:${{ steps.meta.outputs.version }}
             ${{ steps.meta.outputs.web_image }}:${{ steps.meta.outputs.sha }}
@@ -253,12 +264,17 @@ jobs:
 
       - name: Apply pending migrations before the new image is released
         # Forward-only by policy: see docs/v3-ci-cd-setup-and-release-workflow.md.
+        # The migration image must be pulled from GHCR on the host first: with
+        # no `build:` stanza in the production composition, `run --rm migrate`
+        # otherwise fails with "pull access denied" for a private package.
         env:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
           DEPLOY_PATH: ${{ vars.DEPLOY_PATH }}
           IMAGE_TAG: ${{ needs.build.outputs.version }}
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: bash
         run: |
           set -euo pipefail
@@ -267,8 +283,11 @@ jobs:
           chmod 600 ~/.ssh/deploy_key
           ssh-keyscan -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null
           ssh -i ~/.ssh/deploy_key "$DEPLOY_USER@$DEPLOY_HOST" \
-            "cd '$DEPLOY_PATH' && IMAGE_TAG='$IMAGE_TAG' \
-             docker compose -f docker-compose.prod.yml --profile tools run --rm migrate"
+            "cd '$DEPLOY_PATH' \
+             && printf '%s' '$GHCR_TOKEN' | docker login ghcr.io -u '$GHCR_USER' --password-stdin \
+             && IMAGE_TAG='$IMAGE_TAG' docker compose -f docker-compose.prod.yml pull migrate \
+             && IMAGE_TAG='$IMAGE_TAG' docker compose -f docker-compose.prod.yml --profile tools run --rm migrate \
+             && IMAGE_TAG='$IMAGE_TAG' docker compose -f docker-compose.prod.yml --profile tools run --rm provision-roles"
 
   deploy:
     name: Deploy (${{ inputs.environment || 'staging' }})
@@ -333,6 +352,7 @@ jobs:
              && printf '%s' '$GHCR_TOKEN' | docker login ghcr.io -u '$GHCR_USER' --password-stdin \
              && IMAGE_TAG='$IMAGE_TAG' docker compose -f docker-compose.prod.yml pull \
              && IMAGE_TAG='$IMAGE_TAG' docker compose -f docker-compose.prod.yml up -d \
+             && docker image inspect --format='{{index .RepoDigests 0}}' ghcr.io/ezra5566/sycumain_v3-api:$IMAGE_TAG \
              && curl -fsS --retry 10 --retry-delay 3 '$APP_ORIGIN/ready'"
 
       - name: Record the deployment

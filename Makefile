@@ -85,9 +85,21 @@ e2e: ## browser suite against an isolated, disposable stack
 prod-config: ## validate the production composition resolves
 	$(COMPOSE_PROD) config >/dev/null && echo "production composition is valid"
 
-.PHONY: prod-build
-prod-build: ## build the production images
-	$(COMPOSE_PROD) build
+.PHONY: prod-preflight
+prod-preflight: ## refuse an unsafe start (image refs, subnet overlap, busy ports)
+	./scripts/preflight-prod.sh $(PROD_ENV)
+
+.PHONY: prod-pull
+prod-pull: ## pull the release images for IMAGE_TAG (never builds)
+	$(COMPOSE_PROD) pull
+
+.PHONY: prod-images
+prod-images: ## show the exact image references the stack would run
+	$(COMPOSE_PROD) config --images
+
+.PHONY: prod-provision
+prod-provision: ## create the constrained application database role
+	$(COMPOSE_PROD) --profile tools run --rm provision-roles
 
 .PHONY: prod-migrate
 prod-migrate: ## explicit migration step (never runs on container start)
