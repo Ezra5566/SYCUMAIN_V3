@@ -31,6 +31,8 @@ import {
 import { ClassHistoryDialog } from "@/components/academics/class-history-dialog";
 import { PeriodCorrectionDialog } from "@/components/academics/period-correction-dialog";
 import { TeacherAssignmentsDialog } from "@/components/academics/teacher-assignment-dialog";
+import { ClassEnrollmentsDialog } from "@/components/academics/class-enrollments-dialog";
+import { ClassAssessmentsDialog } from "@/components/academics/class-assessments-dialog";
 import { useApi } from "@/lib/use-api";
 import { useErrorMessage } from "@/lib/use-error-message";
 import { useStatusLabel } from "@/lib/use-status-label";
@@ -257,6 +259,7 @@ export default function AcademicsPage() {
     timetable: hasPermission("academic.manage_timetable"),
     offerings: hasPermission("academic.manage_programs"),
     teachers: hasPermission("academic.manage_teachers"),
+    enrollment: hasPermission("academic.manage_enrollment"),
   };
   const canCorrectPeriodDates = hasPermission("academic.correct_period_dates");
 
@@ -867,35 +870,40 @@ export default function AcademicsPage() {
                               {section.program_offerings.map((offering) => offering.name).join(", ")}
                             </p>
                           )}
-                          {(canManage.classes || canManage.teachers) && (
-                            <div className="mt-2 flex flex-wrap justify-end gap-1">
-                              {canManage.teachers && (
-                                <TeacherAssignmentsDialog
+                          <div className="mt-2 flex flex-wrap justify-end gap-1">
+                            <ClassAssessmentsDialog section={section} />
+                            {canManage.enrollment && (
+                              <ClassEnrollmentsDialog
+                                section={section}
+                                onSaved={refetch}
+                              />
+                            )}
+                            {canManage.teachers && (
+                              <TeacherAssignmentsDialog
+                                section={section}
+                                onSaved={refetch}
+                              />
+                            )}
+                            {canManage.classes && (
+                              <>
+                                <SectionOfferingsDialog
                                   section={section}
+                                  offerings={data?.programOfferings ?? []}
                                   onSaved={refetch}
                                 />
-                              )}
-                              {canManage.classes && (
-                                <>
-                                  <SectionOfferingsDialog
-                                    section={section}
-                                    offerings={data?.programOfferings ?? []}
-                                    onSaved={refetch}
-                                  />
-                                  <ClassHistoryDialog
-                                    classId={section.id}
-                                    classLabel={sectionLabel(section)}
-                                  />
-                                  <ClassSectionDialog
-                                    section={section}
-                                    courses={data?.courses ?? []}
-                                    periods={data?.periods ?? []}
-                                    onSaved={refetch}
-                                  />
-                                </>
-                              )}
-                            </div>
-                          )}
+                                <ClassHistoryDialog
+                                  classId={section.id}
+                                  classLabel={sectionLabel(section)}
+                                />
+                                <ClassSectionDialog
+                                  section={section}
+                                  courses={data?.courses ?? []}
+                                  periods={data?.periods ?? []}
+                                  onSaved={refetch}
+                                />
+                              </>
+                            )}
+                          </div>
                         </div>
                       );
                     })}

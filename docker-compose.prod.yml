@@ -20,10 +20,29 @@
 
 name: ${COMPOSE_PROJECT_NAME:-sycumain-v3-prod}
 
+# Application images come from the GitHub release workflow (GHCR), never from a
+# build on this host. One variable, `IMAGE_TAG`, selects the release used by the
+# API, the web server and the migration job, so the three cannot drift apart.
+# `API_IMAGE` / `WEB_IMAGE` accept a full reference (tag or `@sha256:` digest)
+# and exist for digest pinning and for rolling back to an earlier release.
+#
+x-api-image: &api-image "${API_IMAGE:-${IMAGE_REGISTRY:-ghcr.io}/${IMAGE_REPOSITORY:-ezra5566/sycumain_v3}-api:${IMAGE_TAG:?IMAGE_TAG is required, for example 3.1.0}}"
+x-web-image: &web-image "${WEB_IMAGE:-${IMAGE_REGISTRY:-ghcr.io}/${IMAGE_REPOSITORY:-ezra5566/sycumain_v3}-web:${IMAGE_TAG:?IMAGE_TAG is required, for example 3.1.0}}"
+
+# Bounded container logs. Docker's json-file driver has no default limit, so a
+# long-running stack fills the host disk with log files and takes PostgreSQL down
+# with it. `docker compose logs` keeps working.
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: ${LOG_MAX_SIZE:-10m}
+    max-file: ${LOG_MAX_FILES:-5}
+
 services:
   postgres:
     image: postgres:16-alpine
     restart: unless-stopped
+    logging: *default-logging
     environment:
       POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB is required}
       POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER is required}
@@ -51,15 +70,21 @@ services:
   # waits for clamd to answer PING, which it only does once signatures are
   # loaded.
   clamav:
-    image: ${CLAMAV_IMAGE:-clamav/clamav:stable}
+    # Pinned by digest, not by the floating `stable` tag: a database scanner that
+    # changes version when the container is recreated is an uncontrolled change.
+    # The digest below is `clamav/clamav:stable` as published on 2026-11-30.
+    # Upgrade deliberately by setting CLAMAV_IMAGE to a new digest, then run the
+    # signature/health check in docs/v3-local-deployment-runbook.md.
+    image: ${CLAMAV_IMAGE:-clamav/clamav@sha256:cc5dfc094ba3afcec914ce00a860e9263d24ac6625131fc69c943cdd2bae5f56}
     restart: unless-stopped
+    logging: *default-logging
     # The published images are amd64-only; an arm64 host runs them emulated.
     # Set CLAMAV_PLATFORM in .env.production to silence the warning on amd64.
     platform: ${CLAMAV_PLATFORM:-linux/amd64}
     environment:
       CLAMAV_NO_MILTERD: "true"
-      # Persist the database; freshclam only downloads what has changed.
-      CLAMAV_NO_FRESHCLAM: "false"
+    # freshclam runs by default in this image; signatures are kept on the
+    # `clamav_db` volume so a restart does not re-download them.
     volumes:
       - clamav_db:/var/lib/clamav
       - clamav_run:/run/clamav
@@ -78,11 +103,13 @@ services:
   # One-shot schema migration. Not started by `up`; run it explicitly and
   # before rolling the API. Its exit status is the deployment gate.
   migrate:
-    build:
-      context: .
-      dockerfile: infra/docker/Dockerfile.api
+    # Same image and version as the API it prepares the schema for. A migration
+    # runner from a different build is how a deployment advances a schema with
+    # code nobody released.
+    image: *api-image
     profiles: ["tools"]
     restart: "no"
+    logging: *default-logging
     command: ["python", "-m", "alembic", "upgrade", "head"]
     environment:
       ENVIRONMENT: production
@@ -110,10 +137,12 @@ services:
     networks: [internal]
 
   api:
-    build:
-      context: .
-      dockerfile: infra/docker/Dockerfile.api
+    # Pulled from GHCR by IMAGE_TAG. There is deliberately no `build:` stanza: a
+    # production host has no source tree, and a local rebuild would deploy code
+    # that no release manifest records.
+    image: *api-image
     restart: unless-stopped
+    logging: *default-logging
     environment:
       ENVIRONMENT: production
       DEBUG: "false"
@@ -198,15 +227,13 @@ services:
     networks: [internal]
 
   web:
-    build:
-      context: .
-      dockerfile: infra/docker/Dockerfile.web
-      target: production
-      args:
-        # Inlined into the client bundle at build time, so it must be the public
-        # origin: the browser reaches the API through Caddy, not directly.
-        NEXT_PUBLIC_API_URL: ${APP_ORIGIN:?APP_ORIGIN is required}
+    # Built by the release workflow, where NEXT_PUBLIC_API_URL is inlined into
+    # the client bundle from the repository's APP_ORIGIN variable. Rebuilding it
+    # here would produce a bundle pointing at whatever origin this host happens
+    # to pass, which is exactly the drift the release manifest exists to stop.
+    image: *web-image
     restart: unless-stopped
+    logging: *default-logging
     environment:
       NODE_ENV: production
       # Server-side rendering and server actions call the API over the internal
@@ -231,12 +258,20 @@ services:
   caddy:
     image: caddy:2-alpine
     restart: unless-stopped
+    logging: *default-logging
     ports:
+      # Caddy always listens on 80 and 443 inside the container, so only the
+      # host side is configurable. The previous `${HTTPS_PORT}:${HTTPS_PORT}`
+      # mapping asked Caddy for a port it never opened, so a non-default
+      # HTTPS_PORT published nothing at all.
       - "${HTTP_PORT:-80}:80"
-      - "${HTTPS_PORT:-443}:${HTTPS_PORT:-443}"
+      - "${HTTPS_PORT:-443}:443"
     environment:
       SITE_ADDRESS: ${SITE_ADDRESS:?SITE_ADDRESS is required}
       ACME_EMAIL: ${ACME_EMAIL:-}
+      # Used by Caddyfile.local for an explicit HTTP->HTTPS redirect that keeps a
+      # non-default host port. The public Caddyfile does not need it.
+      HTTPS_PORT: ${HTTPS_PORT:-443}
     volumes:
       # Caddyfile: automatic ACME certificates for a public name.
       # Caddyfile.local: `tls internal` for a ring-fenced verification host.
@@ -260,6 +295,7 @@ services:
     image: postgres:16-alpine
     profiles: ["tools"]
     restart: "no"
+    logging: *default-logging
     entrypoint: ["bash", "/scripts/provision-db-roles.sh"]
     environment:
       POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB is required}
@@ -268,6 +304,11 @@ services:
       POSTGRES_APP_USER: ${POSTGRES_APP_USER:?POSTGRES_APP_USER is required}
       POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:?POSTGRES_APP_PASSWORD is required}
       PGPASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      # Explicit TCP connection. Without these psql defaults to the local Unix
+      # socket, which does not exist in this container, and provisioning failed
+      # with "connection to server on socket ... failed".
+      PGHOST: postgres
+      PGPORT: "5432"
     volumes:
       - ./scripts:/scripts:ro
     depends_on:

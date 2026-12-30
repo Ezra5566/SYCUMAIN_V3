@@ -370,6 +370,7 @@ def _result_count_map(
         .filter(
             ExaminationResult.examination_id.in_(examination_ids),
             ExaminationResult.superseded_at.is_(None),
+            ExaminationResult.reversed_at.is_(None),
         )
         .group_by(ExaminationResult.examination_id)
         .all()
@@ -738,6 +739,7 @@ def _eligible_students(db: DBSession, examination: Examination) -> list[dict]:
         .filter(
             ExaminationResult.examination_id == examination.id,
             ExaminationResult.superseded_at.is_(None),
+            ExaminationResult.reversed_at.is_(None),
         )
         .all()
     }
@@ -842,7 +844,11 @@ def _results_for(db: DBSession, examination_id: uuid.UUID) -> list[dict]:
             "supersedes_id": row.supersedes_id,
             "superseded_at": row.superseded_at,
             "correction_reason": row.correction_reason,
-            "is_current": row.superseded_at is None,
+            "reversed_at": row.reversed_at,
+            "reversed_by_id": row.reversed_by_id,
+            "reversal_reason": row.reversal_reason,
+            "is_reversed": row.reversed_at is not None,
+            "is_current": row.superseded_at is None and row.reversed_at is None,
         }
         for row in rows
     ]
@@ -1309,6 +1315,111 @@ def _score_value(value: float) -> Decimal:
     return Decimal(str(value)).quantize(Decimal("0.01"))
 
 
+def _insert_result(
+    db: DBSession,
+    examination: Examination,
+    student: Student,
+    data: ResultCreate,
+    actor: User,
+    *,
+    request: object | None = None,
+    audit_context: dict | None = None,
+    commit: bool = True,
+) -> dict:
+    """Write one result row and its audit entry.
+
+    This is the only writer for an ``examination_results`` row. The ordinary
+    endpoint and the historical migration service both call it, so the score
+    ceiling, the one-live-result rule, the partial unique index and the audit
+    action cannot drift between the two paths.
+
+    ``audit_context`` adds provenance fields to the same audit entry; it never
+    replaces the fields that identify the examination and the student.
+
+    ``commit=False`` flushes and stages the row without ending the transaction.
+    The batch importer uses it to apply every row as one atomic commit; the
+    ordinary endpoint keeps the default and commits per call.
+    """
+    score = _score_value(data.score)
+    if examination.max_score is not None and score > examination.max_score:
+        raise ExaminationError(
+            "EXAM_SCORE_ABOVE_MAXIMUM",
+            f"The score exceeds the examination's stated maximum of "
+            f"{float(examination.max_score):g}.",
+            status_code=422,
+        )
+
+    existing = (
+        db.query(ExaminationResult.id)
+        .filter(
+            ExaminationResult.examination_id == examination.id,
+            ExaminationResult.student_id == student.id,
+            ExaminationResult.superseded_at.is_(None),
+            ExaminationResult.reversed_at.is_(None),
+        )
+        .first()
+    )
+    if existing is not None:
+        raise ExaminationError(
+            "EXAM_RESULT_ALREADY_RECORDED",
+            "A result is already recorded for this student. Correct the "
+            "existing result instead.",
+        )
+
+    result = ExaminationResult(
+        examination_id=examination.id,
+        student_id=student.id,
+        score=score,
+        letter_grade=(data.letter_grade or "").strip() or None,
+        note=data.note,
+        recorded_by_id=actor.id,
+    )
+    db.add(result)
+    try:
+        db.flush()
+    except IntegrityError:
+        db.rollback()
+        raise ExaminationError(
+            "EXAM_RESULT_ALREADY_RECORDED",
+            "A result is already recorded for this student.",
+        ) from None
+
+    context = {
+        "examination_id": examination.id,
+        "student_id": student.id,
+        "score": float(score),
+    }
+    if audit_context:
+        context.update(audit_context)
+
+    try:
+        record_audit(
+            db,
+            action="examination.result.recorded",
+            actor=actor,
+            entity_type="examination_result",
+            entity_id=result.id,
+            context=context,
+            request=request,
+        )
+    except Exception:
+        db.rollback()
+        raise
+
+    if not commit:
+        db.flush()
+        return {"result": {"id": result.id}, "result_count": None}
+
+    db.commit()
+    db.refresh(result)
+
+    current = _results_for(db, examination.id)
+    return {
+        "result": next(row for row in current if row["id"] == result.id),
+        "result_count": len([row for row in current if row["is_current"]]),
+    }
+
+
 def record_result(
     db: DBSession,
     examination_id: uuid.UUID,
@@ -1359,74 +1470,9 @@ def record_result(
             status_code=422,
         )
 
-    score = _score_value(data.score)
-    if examination.max_score is not None and score > examination.max_score:
-        raise ExaminationError(
-            "EXAM_SCORE_ABOVE_MAXIMUM",
-            f"The score exceeds the examination's stated maximum of "
-            f"{float(examination.max_score):g}.",
-            status_code=422,
-        )
-
-    existing = (
-        db.query(ExaminationResult.id)
-        .filter(
-            ExaminationResult.examination_id == examination.id,
-            ExaminationResult.student_id == student.id,
-            ExaminationResult.superseded_at.is_(None),
-        )
-        .first()
+    return _insert_result(
+        db, examination, student, data, actor, request=request
     )
-    if existing is not None:
-        raise ExaminationError(
-            "EXAM_RESULT_ALREADY_RECORDED",
-            "A result is already recorded for this student. Correct the "
-            "existing result instead.",
-        )
-
-    result = ExaminationResult(
-        examination_id=examination.id,
-        student_id=student.id,
-        score=score,
-        letter_grade=(data.letter_grade or "").strip() or None,
-        note=data.note,
-        recorded_by_id=actor.id,
-    )
-    db.add(result)
-    try:
-        db.flush()
-    except IntegrityError:
-        db.rollback()
-        raise ExaminationError(
-            "EXAM_RESULT_ALREADY_RECORDED",
-            "A result is already recorded for this student.",
-        ) from None
-
-    try:
-        record_audit(
-            db,
-            action="examination.result.recorded",
-            actor=actor,
-            entity_type="examination_result",
-            entity_id=result.id,
-            context={
-                "examination_id": examination.id,
-                "student_id": student.id,
-                "score": float(score),
-            },
-            request=request,
-        )
-    except Exception:
-        db.rollback()
-        raise
-    db.commit()
-    db.refresh(result)
-
-    current = _results_for(db, examination.id)
-    return {
-        "result": next(row for row in current if row["id"] == result.id),
-        "result_count": len([row for row in current if row["is_current"]]),
-    }
 
 
 def correct_result(
@@ -1454,6 +1500,7 @@ def correct_result(
             ExaminationResult.id == result_id,
             ExaminationResult.examination_id == examination.id,
             ExaminationResult.superseded_at.is_(None),
+            ExaminationResult.reversed_at.is_(None),
         )
         .with_for_update()
         .first()
@@ -1659,6 +1706,7 @@ def student_examinations(db: DBSession, user: User) -> dict:
             ExaminationResult.examination_id == Examination.id,
             ExaminationResult.student_id == student.id,
             ExaminationResult.superseded_at.is_(None),
+            ExaminationResult.reversed_at.is_(None),
         )
         .exists()
     )
@@ -1709,6 +1757,7 @@ def student_examinations(db: DBSession, user: User) -> dict:
             ExaminationResult.examination_id.in_(exam_ids),
             ExaminationResult.student_id == student.id,
             ExaminationResult.superseded_at.is_(None),
+            ExaminationResult.reversed_at.is_(None),
         )
         .all()
     }

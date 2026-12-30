@@ -1,26 +1,104 @@
-FROM python:3.11-slim
+# syntax=docker/dockerfile:1
+#
+# SYCUMAIN V3 API image.
+#
+# Base image comes from the AWS public ECR mirror of the official Docker image,
+# not from Docker Hub (docker.io is blocked/throttled from the target server).
+# Override only through INFRA-level build arguments if the mirror changes.
+#
+# This image never runs Alembic and never seeds data on start. Both are
+# explicit one-shot services in the deployment composition:
+#   * migrate          -> python -m alembic upgrade head
+#   * provision-roles  -> creates the restricted application database role
+# The container starts uvicorn only, so health checks are never blocked by a
+# migration or a seed step.
 
-WORKDIR /app
+# The default base image is the AWS public ECR mirror because docker.io is
+# blocked/throttled from the target server. CI and the disposable E2E stack
+# override it to a mirror that does not enforce the ECR anonymous pull quota.
+ARG PYTHON_IMAGE=public.ecr.aws/docker/library/python:3.11-slim
 
-# Install system dependencies
+# ---------------------------------------------------------------------------
+# Build stage: isolated virtualenv. Compilers stay out of the runtime image.
+# ---------------------------------------------------------------------------
+FROM ${PYTHON_IMAGE} AS builder
+
+ENV PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    PYTHONDONTWRITEBYTECODE=1
+
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
     libpq-dev \
-    curl \
     && rm -rf /var/lib/apt/lists/*
 
-# Install Python dependencies
-COPY apps/api/pyproject.toml .
-RUN pip install --no-cache-dir -e "." 2>/dev/null || pip install --no-cache-dir \
-    fastapi uvicorn sqlalchemy alembic "psycopg[binary]" pydantic pydantic-settings python-multipart
+# Dependencies copied first so this layer is cached until the manifest changes.
+# The dependency list mirrors apps/api/pyproject.toml [project].dependencies.
+# The application itself is run from /app (not pip-installed), so no source
+# changes invalidate the dependency layer.
+COPY apps/api/pyproject.toml ./
+RUN python -m venv /opt/venv \
+    && /opt/venv/bin/pip install --upgrade pip \
+    && /opt/venv/bin/pip install --no-cache-dir \
+        "fastapi==0.170.4" \
+        "starlette==1.11.2" \
+        "uvicorn[standard]>=0.30.0" \
+        "sqlalchemy>=2.0.0" \
+        "alembic>=1.13.0" \
+        "psycopg[binary]>=3.1.0" \
+        "pydantic==2.14.4" \
+        "pydantic-settings>=2.0.0" \
+        "python-multipart>=0.0.9" \
+        "passlib>=1.7.4" \
+        "bcrypt>=4.0.0,<5.0.0"
 
-# Copy application and the reference catalog it reads at runtime.
-# `app/services/academic_import.py` and `app/services/source_intakes.py` load
-# docs/scu-timetable-reference.json and docs/scu-timetable-domain-map.json from
-# /app/docs, so those files are a runtime dependency, not documentation.
-COPY apps/api/ .
-COPY docs/ ./docs/
+# ---------------------------------------------------------------------------
+# Runtime stage: slim, non-root, no compilers, no tests, no local uploads.
+# ---------------------------------------------------------------------------
+FROM ${PYTHON_IMAGE} AS runtime
+
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PATH="/opt/venv/bin:${PATH}"
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates \
+    libpq5 \
+    && rm -rf /var/lib/apt/lists/*
+
+# Fixed runtime identity. The host uploads directory must be owned by this
+# UID/GID (see docs/coolify-deployment.md):
+#   chown -R 10001:10001 /srv/sycu/management/<env>/uploads
+RUN groupadd --system --gid 10001 sycumain \
+    && useradd --system --uid 10001 --gid sycumain \
+        --home-dir /app --shell /usr/sbin/nologin sycumain
+
+WORKDIR /app
+
+COPY --from=builder /opt/venv /opt/venv
+
+# Application code and the migration tree (the one-shot migrate service uses
+# the same image). Tests, tools and local data are excluded by .dockerignore.
+COPY apps/api/app ./app
+COPY apps/api/alembic ./alembic
+COPY apps/api/alembic.ini ./alembic.ini
+
+# Runtime reference catalogues read by academic_import.py / source_intakes.py.
+# Only these two files are runtime dependencies; the rest of docs/ is not
+# copied into the image.
+COPY docs/scu-timetable-reference.json docs/scu-timetable-domain-map.json ./docs/
+
+# The storage root is created here so the image works with a named volume.
+# In Coolify it is replaced by the host bind mount at /app/var/storage.
+RUN mkdir -p /app/var/storage && chown -R sycumain:sycumain /app
+
+USER 10001:10001
 
 EXPOSE 8001
 
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8001"]
+# Liveness only: /health does not touch the database or storage, so a slow
+# dependency cannot cause a restart loop. /ready is used by Compose/Coolify.
+HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=3 \
+    CMD python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8001/health', timeout=3).status == 200 else 1)"
+
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8001", "--proxy-headers", "--forwarded-allow-ips", "*"]

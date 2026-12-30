@@ -29,6 +29,10 @@ services:
     build:
       context: .
       dockerfile: infra/docker/Dockerfile.api
+      args:
+        # Docker Hub mirror for CI runners: the ECR public mirror enforces an
+        # anonymous pull quota that GitHub-hosted runners regularly hit (429).
+        PYTHON_IMAGE: mirror.gcr.io/library/python:3.11-slim
     environment:
       # Development environment on purpose: the browser suite signs in with the
       # documented demo accounts, which production deliberately refuses to seed.
@@ -72,7 +76,13 @@ services:
         python -m alembic upgrade head
         exec uvicorn app.main:app --host 0.0.0.0 --port 8001
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://127.0.0.1:8001/ready"]
+      # The runtime image has Python but not curl, so use Python's standard
+      # library to probe /ready. This also matches docker-compose.coolify.yml.
+      test:
+        - CMD-SHELL
+        - >-
+          python -c "import urllib.request,sys;
+          sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8001/ready', timeout=3).status == 200 else 1)"
       interval: 10s
       timeout: 5s
       retries: 10
@@ -85,6 +95,7 @@ services:
       target: production
       args:
         NEXT_PUBLIC_API_URL: http://localhost:8002
+        NODE_IMAGE: mirror.gcr.io/library/node:24-alpine
     environment:
       NODE_ENV: production
       API_INTERNAL_URL: http://api:8001

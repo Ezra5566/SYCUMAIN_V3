@@ -1,15 +1,26 @@
 # syntax=docker/dockerfile:1
 
 # ---------------------------------------------------------------------------
-# Base image. pnpm is pinned by the lockfile's packageManager semantics, so
-# corepack is enough; there is no separate pnpm install step.
+# Base image. The package manager is pinned to an exact version and installed
+# into the image, so a container start never depends on Corepack downloading a
+# pnpm build from the network. It matches the major declared by ci.yml's
+# PNPM_VERSION and is the version that builds this workspace's pnpm 9.0
+# lockfile. The pin lives here rather than in `packageManager` because pnpm 12
+# treats that field as a resolvable dependency and refuses
+# `--frozen-lockfile` until the lockfile records it.
 #
 # Node 24 is the current Maintenance LTS (end of life 2028-04-30). The CI
 # `images` job fails if this major and ci.yml's NODE_VERSION ever disagree.
 # ---------------------------------------------------------------------------
-FROM node:24-alpine AS base
+# Base image comes from the AWS public ECR mirror of the official Docker
+# image; docker.io is blocked/throttled from the target server. CI and the
+# disposable E2E stack override NODE_IMAGE to avoid the ECR anonymous pull
+# quota.
+ARG NODE_IMAGE=public.ecr.aws/docker/library/node:24-alpine
+FROM ${NODE_IMAGE} AS base
 WORKDIR /app
-RUN corepack enable
+ARG PNPM_VERSION=12.23.0
+RUN npm install --global pnpm@${PNPM_VERSION}
 
 # ---------------------------------------------------------------------------
 # Dependencies. Only the manifests are copied so this layer is cached until a
@@ -27,8 +38,14 @@ RUN pnpm install --frozen-lockfile
 # a build argument, not a runtime variable.
 # ---------------------------------------------------------------------------
 FROM base AS builder
+# NEXT_PUBLIC_API_URL is inlined into the browser bundle: pass the public
+# HTTPS origin (APP_ORIGIN). API_INTERNAL_URL is the Compose service address
+# used by the Next.js rewrites that proxy /api/*, /health and /ready to the
+# API over the private network.
 ARG NEXT_PUBLIC_API_URL
+ARG API_INTERNAL_URL=http://api:8001
 ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
+ENV API_INTERNAL_URL=$API_INTERNAL_URL
 ENV NEXT_TELEMETRY_DISABLED=1
 
 COPY --from=deps /app/node_modules ./node_modules
@@ -58,7 +75,12 @@ COPY apps/web/public ./public
 COPY apps/web/messages ./messages
 
 EXPOSE 3000
-CMD ["pnpm", "run", "dev:docker", "--", "--hostname", "0.0.0.0"]
+# The dev server is started directly rather than through `pnpm run …
+# -- --hostname 0.0.0.0`, which forwarded a literal `--` that Next parsed as a
+# project directory ("no such directory: /app/--hostname"). The exec form has
+# no argument-forwarding layer between this CMD and the process, and it is what
+# docker-compose runs, so the image and the stack execute the same command.
+CMD ["node", "node_modules/next/dist/bin/next", "dev", "--port", "3000", "--hostname", "0.0.0.0"]
 
 # ---------------------------------------------------------------------------
 # Production. Runs the standalone server as a non-root user; no source, no
@@ -71,6 +93,8 @@ ENV NODE_ENV=production \
     HOSTNAME=0.0.0.0 \
     NEXT_TELEMETRY_DISABLED=1
 
+# Runs as UID/GID 1001:1001 (nextjs:nodejs). No persistent host mount is used
+# by this container; uploads live on the API container's bind mount.
 RUN addgroup -g 1001 -S nodejs && adduser -S nextjs -u 1001
 
 COPY --from=builder /app/public ./public

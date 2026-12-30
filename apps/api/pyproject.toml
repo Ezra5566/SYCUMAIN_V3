@@ -11,12 +11,15 @@ version = "0.1.0"
 description = "School Portal API - International Student Management"
 requires-python = ">=3.11"
 dependencies = [
-    "fastapi>=0.115.0",
+    # Pinned: these three decide the generated OpenAPI document, and the CI
+    # contract job compares that document byte-for-byte (as parsed JSON).
+    "fastapi==0.170.4",
+    "starlette==1.11.2",
     "uvicorn[standard]>=0.30.0",
     "sqlalchemy>=2.0.0",
     "alembic>=1.13.0",
     "psycopg[binary]>=3.1.0",
-    "pydantic>=2.0.0",
+    "pydantic==2.14.4",
     "pydantic-settings>=2.0.0",
     "python-multipart>=0.0.9",
     "passlib>=1.7.4",

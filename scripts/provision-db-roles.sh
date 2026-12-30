@@ -43,7 +43,13 @@ if [[ "${POSTGRES_APP_USER}" == "${POSTGRES_USER:-}" ]]; then
     exit 1
 fi
 
+# Always connect over TCP to the database service. Without --host psql uses the
+# local Unix socket, which does not exist in this container, so provisioning
+# failed with "connection to server on socket /var/run/postgresql/...".
+: "${PGHOST:=postgres}"
+: "${PGPORT:=5432}"
 psql --no-psqlrc --set=ON_ERROR_STOP=1 \
+    --host "${PGHOST}" --port "${PGPORT}" \
     --username "${POSTGRES_USER}" --dbname "${POSTGRES_DB}" \
     --set=app_user="${POSTGRES_APP_USER}" \
     --set=app_password="${POSTGRES_APP_PASSWORD}" \
@@ -90,4 +96,7 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public
 SQL
 
 echo "Application role '${POSTGRES_APP_USER}' provisioned on '${POSTGRES_DB}'."
-echo "audit_logs: SELECT, INSERT only (verified by scripts/verify-audit-grants.sh)."
+
+# Prove it, rather than stating it: the same container runs the check, so a
+# deployment cannot report success for an unconstrained role.
+bash /scripts/verify-audit-grants.sh

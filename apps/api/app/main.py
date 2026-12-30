@@ -27,6 +27,7 @@ from app.routers import (
     documents,
     dormitory_attendance,
     examination,
+    examination_import,
     health,
     housing,
     immigration,
@@ -273,6 +274,9 @@ app.include_router(calendar.router, prefix=settings.API_V1_PREFIX)
 app.include_router(commencement.router, prefix=settings.API_V1_PREFIX)
 app.include_router(absence.router, prefix=settings.API_V1_PREFIX)
 app.include_router(dormitory_attendance.router, prefix=settings.API_V1_PREFIX)
+# The import router uses a distinct prefix, mounted before the dynamic
+# `/examinations/{examination_id}` route as a second safeguard.
+app.include_router(examination_import.router, prefix=settings.API_V1_PREFIX)
 app.include_router(examination.router, prefix=settings.API_V1_PREFIX)
 app.include_router(announcements.router, prefix=settings.API_V1_PREFIX)
 app.include_router(support.router, prefix=settings.API_V1_PREFIX)
