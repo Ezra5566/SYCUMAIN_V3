@@ -1,13 +1,16 @@
-# Coolify Docker Compose deployment for SYCUMAIN V3 (management).
+# Coolify Docker Compose deployment for SYCUMAIN V3 (management) - STAGING.
 #
-# Used for BOTH Coolify environments (`staging` and `production`) under the
-# `sycu-management` project. The environment difference is entirely in the
-# environment variables and bind-mount paths, which are required variables so
-# staging and production can never share data:
+# Used for the Coolify `staging` environment under the `sycu-management`
+# project. Production uses `docker-compose.coolify.prod.yml`, which is
+# identical except for the fixed production host paths and environment values.
 #
-#   COMPOSE_PROJECT_NAME=sycumain-staging | sycumain-prod
-#   POSTGRES_DATA_PATH=/srv/sycu/management/staging/postgres | .../prod/postgres
-#   UPLOADS_PATH=/srv/sycu/management/staging/uploads      | .../prod/uploads
+# Coolify rejects `${...}` variables in Docker volume sources, so the bind
+# mount paths are literal values in each environment's Compose file:
+#
+#   staging:    /srv/sycu/management/staging/{postgres,uploads}
+#   production: /srv/sycu/management/prod/{postgres,uploads} (prod file)
+#
+#   COMPOSE_PROJECT_NAME=sycumain-staging
 #
 # See deploy/coolify/staging.env.example and deploy/coolify/prod.env.example.
 #
@@ -90,7 +93,7 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER is required}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
     volumes:
-      - ${POSTGRES_DATA_PATH:?POSTGRES_DATA_PATH is required}:/var/lib/postgresql/data
+      - /srv/sycu/management/staging/postgres:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 10s
@@ -194,8 +197,9 @@ services:
       # Ordinary application role, never the owning superuser.
       DATABASE_URL: postgresql://${POSTGRES_APP_USER}:${POSTGRES_APP_PASSWORD}@postgres:5432/${POSTGRES_DB}
     volumes:
-      # Host uploads directory, owned by the API runtime UID/GID 10001:10001.
-      - ${UPLOADS_PATH:?UPLOADS_PATH is required}:/app/var/storage
+      # Host uploads directory (fixed staging path), owned by the API runtime
+      # UID/GID 10001:10001.
+      - /srv/sycu/management/staging/uploads:/app/var/storage
     expose:
       - "8001"
     depends_on:
