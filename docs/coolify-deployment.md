@@ -8,7 +8,8 @@ Files added for this deployment:
 
 | File | Purpose |
 |---|---|
-| `docker-compose.coolify.yml` | One Compose definition for both environments; paths and names come from required env vars so staging and prod never collide. |
+| `docker-compose.coolify.yml` | Staging Compose definition with fixed host bind mounts at `/srv/sycu/management/staging/{postgres,uploads}` (Coolify rejects `${...}` in volume sources). |
+| `docker-compose.coolify.prod.yml` | Production Compose definition with fixed host bind mounts at `/srv/sycu/management/prod/{postgres,uploads}`. |
 | `infra/docker/Dockerfile.api` | Multi-stage API image, non-root UID/GID `10001:10001`, ECR base image, no migration/seed on start. |
 | `infra/docker/Dockerfile.web` | Multi-stage Next.js standalone image (existing stages updated to the ECR base), non-root UID/GID `1001:1001`. |
 | `infra/docker/Dockerfile.postgres` | Adds role-provisioning scripts to `postgres:15-alpine` for the one-shot `provision-roles` service. |
@@ -66,8 +67,6 @@ restricted to `10.26.0.0/16`) stays unchanged.
 |---|---|
 | `COMPOSE_PROJECT_NAME` | `sycumain-staging` or `sycumain-prod`. Scopes containers, network, ClamAV volumes, image tags. |
 | `APP_ORIGIN` | Public HTTPS origin, e.g. `https://management.example.edu`. Must start with `https://`. Build-time for web (`NEXT_PUBLIC_API_URL`) and runtime CORS/CSRF origin. |
-| `POSTGRES_DATA_PATH` | `/srv/sycu/management/{staging,prod}/postgres` |
-| `UPLOADS_PATH` | `/srv/sycu/management/{staging,prod}/uploads` |
 | `POSTGRES_DB` | `sycumain_staging` or `sycumain_prod` (must match `MIGRATION_CONFIRM`, which Compose derives from it). |
 | `POSTGRES_USER` | Owning role for migrations, e.g. `sycumain_owner`. |
 | `POSTGRES_PASSWORD` | `openssl rand -hex 32`; unique per environment. |
@@ -80,6 +79,12 @@ restricted to `10.26.0.0/16`) stays unchanged.
 | `BOOTSTRAP_ADMIN_EMAIL` | Optional default for the first-admin CLI command. |
 | `PASSWORD_RESET_DELIVERY` | `disabled` (default) or `smtp`; `smtp` requires `EMAIL_ENABLED=true` and `SMTP_*`. |
 | Optional | `LOG_LEVEL`, `SESSION_EXPIRE_MINUTES`, `MAX_UPLOAD_SIZE_MB`, `MAX_IMPORT_ROWS`, `MAX_IMPORT_SIZE_MB`, `MAX_EXPORT_ROWS`, `SMTP_*`, `EMAIL_*`. |
+
+Host bind-mount paths are fixed in the Compose files: staging uses
+`/srv/sycu/management/staging/{postgres,uploads}` and production uses
+`/srv/sycu/management/prod/{postgres,uploads}`. Coolify rejects `${...}`
+variables in Docker volume sources. `UPLOADS_PATH` is only needed as an
+explicit environment variable when running `scripts/coolify-backup.sh`.
 
 The API's own production validator (unchanged) also enforces: `ENVIRONMENT=production`,
 `DEBUG=false`, `SEED_DEMO_DATA=false`, `ACTIVATION_RETURN_LINK=false`,
@@ -98,7 +103,7 @@ sets all of these.
 | ClamAV | `clamav/clamav@sha256:cc5dfc...` | **No official ECR/ghcr mirror exists.** Override `CLAMAV_IMAGE`. Options on a Docker-Hub-blocked server: (a) pull through the server's registry mirror and retag: `docker pull <mirror>/clamav/clamav@sha256:... && docker tag ... clamav/clamav@sha256:...` (or set `CLAMAV_IMAGE=<mirror>/clamav/clamav:1.x`), or (b) run with `MALWARE_SCANNER=disabled` and set `CLAMAV_IMAGE` to a reachable copy; document uploads then return 503 until a scanner is provided, while student bulk imports work. |
 | Redis | not used | Rate limiting and sessions are stored in PostgreSQL; no Redis service. |
 
-No image in `Dockerfile*` or `docker-compose.coolify.yml` is a bare Docker Hub
+No image in `Dockerfile*` or either `docker-compose.coolify*.yml` is a bare Docker Hub
 base image except the overridable ClamAV service. Images are built on the
 Coolify server (no GHCR publish required for this deployment path).
 
@@ -145,9 +150,10 @@ For ClamAV, pull via the available mirror and tag it exactly as the value of
 ## 3. Coolify UI setup checklist
 
 Create **two** Docker Compose resources under project `sycu-management` — one
-in environment `staging`, one in `production` — pointing at the same repository
-and the same Compose file. Fill **Environment Variables** from the matching
-template (`deploy/coolify/staging.env.example` / `prod.env.example`).
+in environment `staging`, one in `production` — pointing at the same repository.
+Staging uses `docker-compose.coolify.yml`; production uses
+`docker-compose.coolify.prod.yml`. Fill **Environment Variables** from the
+matching template (`deploy/coolify/staging.env.example` / `prod.env.example`).
 
 ### Both environments — resource settings
 
@@ -158,8 +164,8 @@ template (`deploy/coolify/staging.env.example` / `prod.env.example`).
 | Repository | SYCUMAIN V3 (Management) repository |
 | Branch | the deployment branch (e.g. `main` or `remediation/v3-release-blockers`, whichever is released) |
 | Base Directory | `/` |
-| Docker Compose Location | `/docker-compose.coolify.yml` |
-| Compose file paths | `/docker-compose.coolify.yml` |
+| Docker Compose Location | `/docker-compose.coolify.yml` (staging) or `/docker-compose.coolify.prod.yml` (production) |
+| Compose file paths | `/docker-compose.coolify.yml` (staging) or `/docker-compose.coolify.prod.yml` (production) |
 | Preserve repository during deployment | Not required (scripts are baked into `Dockerfile.postgres`; no repo file is bind-mounted at runtime) |
 | Domains | Add domain: protocol **HTTPS**, service **`web`**, internal port **`3000`**, domain = staging/prod hostname. Do **not** add a domain, port or route for `api`, `postgres`, `clamav`, `migrate` or `provision-roles`. |
 | Ports | No host port mappings are set. The domain forwards to `web:3000` inside the container only. |
@@ -175,8 +181,6 @@ template (`deploy/coolify/staging.env.example` / `prod.env.example`).
 ```
 COMPOSE_PROJECT_NAME=sycumain-staging
 APP_ORIGIN=https://management-staging.example.edu
-POSTGRES_DATA_PATH=/srv/sycu/management/staging/postgres
-UPLOADS_PATH=/srv/sycu/management/staging/uploads
 POSTGRES_DB=sycumain_staging
 POSTGRES_USER=sycumain_owner
 POSTGRES_PASSWORD=<openssl rand -hex 32>
@@ -193,8 +197,6 @@ CLAMAV_PLATFORM=linux/amd64
 ```
 COMPOSE_PROJECT_NAME=sycumain-prod
 APP_ORIGIN=https://management.example.edu
-POSTGRES_DATA_PATH=/srv/sycu/management/prod/postgres
-UPLOADS_PATH=/srv/sycu/management/prod/uploads
 POSTGRES_DB=sycumain_prod
 POSTGRES_USER=sycumain_owner
 POSTGRES_PASSWORD=<different openssl rand -hex 32>
@@ -214,14 +216,17 @@ CLAMAV_PLATFORM=linux/amd64
 |---|---|---|
 | `NEXT_PUBLIC_API_URL` | **Build-time** for `web` (inlined into the browser bundle; in Compose `build.args` = `${APP_ORIGIN}`). Also set at runtime for consistency. Changing it requires a rebuild/redeploy, not just a restart. | Compose handles this from `APP_ORIGIN`; no manual build variable needed. |
 | `API_INTERNAL_URL` | **Build-time** for `web` rewrites (default `http://api:8001` in the Dockerfile and Compose build args) and runtime for server-side calls. | Compose sets both; do not change unless the API service name changes. |
-| All API settings (`DATABASE_URL`, `SECRET_KEY`, `CORS_ORIGINS`, `MALWARE_SCANNER`, `STORAGE_*`, `SEED_DEMO_DATA`, etc.) | **Runtime** only | `docker-compose.coolify.yml` (`x-production-env`). No secret is baked into any image; `.dockerignore` excludes all `.env*` files. |
-| `POSTGRES_*`, paths, `COMPOSE_PROJECT_NAME` | **Runtime** / Compose interpolation | Coolify Environment Variables. |
+| All API settings (`DATABASE_URL`, `SECRET_KEY`, `CORS_ORIGINS`, `MALWARE_SCANNER`, `STORAGE_*`, `SEED_DEMO_DATA`, etc.) | **Runtime** only | `docker-compose.coolify*.yml` (`x-production-env`). No secret is baked into any image; `.dockerignore` excludes all `.env*` files. |
+| `POSTGRES_*`, `COMPOSE_PROJECT_NAME` | **Runtime** / Compose interpolation | Coolify Environment Variables. |
 
 ### Persistent Storage bind mounts (exact)
 
-The bind mounts are declared directly in `docker-compose.coolify.yml` using the
-required path variables, so Coolify's "Persistent Storage" fields stay empty
-(storage is not added a second time through the UI). Verify the host paths:
+The bind mounts are declared directly in each environment's Compose file with
+literal host paths (`docker-compose.coolify.yml` for staging,
+`docker-compose.coolify.prod.yml` for production), so Coolify's "Persistent
+Storage" fields stay empty (storage is not added a second time through the UI).
+Literal paths are used because Coolify rejects `${...}` variables in Docker
+volume sources. Verify the host paths:
 
 | Environment | Host path | Container path | Service | Owner / mode |
 |---|---|---|---|---|
@@ -285,18 +290,18 @@ file for reference):
 # Show schema revision currently applied:
 docker compose -p sycumain-prod \
   --env-file /srv/sycu/management/prod/compose/prod.env \
-  -f /path/to/docker-compose.coolify.yml run --rm migrate python -m alembic current
+  -f /path/to/docker-compose.coolify.prod.yml run --rm migrate python -m alembic current
 
 # Apply migrations explicitly (also runs automatically on the next deploy):
 docker compose -p sycumain-prod \
   --env-file /srv/sycu/management/prod/compose/prod.env \
-  -f /path/to/docker-compose.coolify.yml run --rm migrate
+  -f /path/to/docker-compose.coolify.prod.yml run --rm migrate
 
 # Create the first administrator (after the API has started at least once so
 # roles exist). The temporary password is printed once and must be changed:
 docker compose -p sycumain-prod \
   --env-file /srv/sycu/management/prod/compose/prod.env \
-  -f /path/to/docker-compose.coolify.yml run --rm --no-deps api \
+  -f /path/to/docker-compose.coolify.prod.yml run --rm --no-deps api \
   python -m app.cli bootstrap-admin --email registrar@example.edu
 ```
 
@@ -323,6 +328,7 @@ directories). Run on the Coolify server:
 ```bash
 # Production example (adjust env name for staging):
 COMPOSE_PROJECT=sycumain-prod \
+COMPOSE_FILE=docker-compose.coolify.prod.yml \
 COMPOSE_ENV_FILE=/srv/sycu/management/prod/compose/prod.env \
 UPLOADS_PATH=/srv/sycu/management/prod/uploads \
 BACKUP_DIR=/srv/sycu/backups/management/prod \
