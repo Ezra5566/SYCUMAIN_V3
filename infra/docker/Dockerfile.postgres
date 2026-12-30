@@ -1,0 +1,15 @@
+# syntax=docker/dockerfile:1
+#
+# PostgreSQL admin image for the one-shot `provision-roles` service.
+#
+# It only adds the role-provisioning scripts to the PostgreSQL client image
+# already used for the database service, so the deployment never depends on a
+# host bind mount from the repository checkout at runtime. PostgreSQL itself
+# runs from public.ecr.aws/docker/library/postgres:15-alpine (see
+# docker-compose.coolify.yml).
+
+FROM public.ecr.aws/docker/library/postgres:15-alpine
+
+COPY scripts/provision-db-roles.sh scripts/verify-audit-grants.sh /scripts/
+RUN chmod 0755 /scripts/provision-db-roles.sh /scripts/verify-audit-grants.sh \
+    && chown -R 70:70 /scripts

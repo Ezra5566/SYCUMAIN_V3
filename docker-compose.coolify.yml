@@ -1,0 +1,284 @@
+# Coolify Docker Compose deployment for SYCUMAIN V3 (management).
+#
+# Used for BOTH Coolify environments (`staging` and `production`) under the
+# `sycu-management` project. The environment difference is entirely in the
+# environment variables and bind-mount paths, which are required variables so
+# staging and production can never share data:
+#
+#   COMPOSE_PROJECT_NAME=sycumain-staging | sycumain-prod
+#   POSTGRES_DATA_PATH=/srv/sycu/management/staging/postgres | .../prod/postgres
+#   UPLOADS_PATH=/srv/sycu/management/staging/uploads      | .../prod/uploads
+#
+# See deploy/coolify/staging.env.example and deploy/coolify/prod.env.example.
+#
+# Infrastructure constraints this file enforces:
+#   * No `ports:` on any service. Only Coolify's proxy reaches `web:3000`
+#     (via the domain configured in the Coolify UI). Postgres, API and ClamAV
+#     are reachable only on the private Compose network.
+#   * Base/service images come from public.ecr.aws mirrors, except ClamAV
+#     which has no official ECR mirror; CLAMAV_IMAGE is overridable and
+#     documented in docs/coolify-deployment.md.
+#   * Persistent data uses host bind mounts at the pre-mounted LVM paths.
+#     No anonymous volumes are declared for database or uploads.
+#   * Production starts empty. SEED_DEMO_DATA=false is stated explicitly and
+#     the API refuses to start if it is true. Only roles/permissions (the
+#     access-control contract) are reconciled at startup.
+#   * Alembic runs in the one-shot `migrate` service before `api` starts, then
+#     exits. It never blocks a health check because the API health check only
+#     starts once the migration has completed.
+#   * `provision-roles` creates the restricted application DB role after the
+#     schema exists, before `api` starts. Both one-shot services are
+#     idempotent and safe on every deploy.
+
+name: ${COMPOSE_PROJECT_NAME:?COMPOSE_PROJECT_NAME is required}
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: ${LOG_MAX_SIZE:-10m}
+    max-file: ${LOG_MAX_FILES:-5}
+
+# Production-safe application environment, shared by migrate and api so the
+# migration job cannot validate with weaker settings than the running API.
+x-production-env: &production-env
+  ENVIRONMENT: production
+  DEBUG: "false"
+  SECRET_KEY: ${SECRET_KEY:?SECRET_KEY is required}
+  CORS_ORIGINS: '["${APP_ORIGIN:?APP_ORIGIN is required}"]'
+  SESSION_COOKIE_SECURE: "true"
+  SESSION_EXPIRE_MINUTES: ${SESSION_EXPIRE_MINUTES:-10080}
+  SEED_DEMO_DATA: "false"
+  PASSWORD_RESET_DELIVERY: ${PASSWORD_RESET_DELIVERY:-disabled}
+  ACTIVATION_RETURN_LINK: "false"
+  ACTIVATION_LINK_BASE: ${APP_ORIGIN:?APP_ORIGIN is required}
+  MALWARE_SCANNER: ${MALWARE_SCANNER:-clamav}
+  CLAMAV_HOST: ${CLAMAV_HOST:-clamav}
+  CLAMAV_PORT: ${CLAMAV_PORT:-3310}
+  CLAMAV_TIMEOUT_SECONDS: ${CLAMAV_TIMEOUT_SECONDS:-10}
+  STORAGE_BACKEND: local
+  STORAGE_LOCAL_ROOT: /app/var/storage
+  LOG_FORMAT: json
+  LOG_LEVEL: ${LOG_LEVEL:-INFO}
+  SLOW_REQUEST_MS: ${SLOW_REQUEST_MS:-1500}
+  SQL_ECHO: "false"
+  RATE_LIMIT_ENABLED: "true"
+  MAX_UPLOAD_SIZE_MB: ${MAX_UPLOAD_SIZE_MB:-10}
+  MAX_IMPORT_ROWS: ${MAX_IMPORT_ROWS:-500}
+  MAX_IMPORT_SIZE_MB: ${MAX_IMPORT_SIZE_MB:-5}
+  MAX_EXPORT_ROWS: ${MAX_EXPORT_ROWS:-10000}
+  BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-}
+  EMAIL_ENABLED: ${EMAIL_ENABLED:-false}
+  SMTP_HOST: ${SMTP_HOST:-}
+  SMTP_PORT: ${SMTP_PORT:-587}
+  SMTP_USERNAME: ${SMTP_USERNAME:-}
+  SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+  SMTP_STARTTLS: ${SMTP_STARTTLS:-true}
+  SMTP_USE_SSL: ${SMTP_USE_SSL:-false}
+  EMAIL_FROM: ${EMAIL_FROM:-no-reply@localhost}
+
+services:
+  # -------------------------------------------------------------------------
+  # PostgreSQL 15 from the AWS public ECR mirror.
+  # Host path must be pre-created and owned 70:70, mode 0700.
+  # -------------------------------------------------------------------------
+  postgres:
+    image: public.ecr.aws/docker/library/postgres:15-alpine
+    restart: unless-stopped
+    logging: *default-logging
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB is required}
+      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER is required}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+    volumes:
+      - ${POSTGRES_DATA_PATH:?POSTGRES_DATA_PATH is required}:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    networks: [internal]
+
+  # -------------------------------------------------------------------------
+  # Malware scanner. Uploads are refused when MALWARE_SCANNER=clamav and the
+  # daemon cannot be reached (fail-closed). The image is Docker Hub only; on a
+  # network that blocks docker.io, set CLAMAV_IMAGE to an internal mirror of
+  # the same image (see docs/coolify-deployment.md). Signature state uses
+  # named volumes scoped to this Compose project, so staging and prod do not
+  # share signatures.
+  # -------------------------------------------------------------------------
+  clamav:
+    image: ${CLAMAV_IMAGE:-clamav/clamav@sha256:cc5dfc094ba3afcec914ce00a860e9263d24ac6625131fc69c943cdd2bae5f56}
+    restart: unless-stopped
+    logging: *default-logging
+    platform: ${CLAMAV_PLATFORM:-linux/amd64}
+    environment:
+      CLAMAV_NO_MILTERD: "true"
+    volumes:
+      - clamav_db:/var/lib/clamav
+      - clamav_run:/run/clamav
+    healthcheck:
+      test: ["CMD", "clamdcheck.sh"]
+      interval: 30s
+      timeout: 10s
+      retries: 10
+      # First start downloads signatures (~200 MB); give it time.
+      start_period: 300s
+    networks: [internal]
+
+  # -------------------------------------------------------------------------
+  # One-shot Alembic migration. Runs with the owning POSTGRES_USER because
+  # DDL and the audit trigger need ownership. Uses the same API image tag as
+  # `api`, built by this service. Exits after `upgrade head`; `api` waits for
+  # success. Idempotent: an up-to-date database is a quick no-op.
+  # -------------------------------------------------------------------------
+  migrate:
+    build:
+      context: .
+      dockerfile: infra/docker/Dockerfile.api
+    image: ${COMPOSE_PROJECT_NAME}-api:local
+    restart: "no"
+    logging: *default-logging
+    command: ["python", "-m", "alembic", "upgrade", "head"]
+    environment:
+      <<: *production-env
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      # alembic/env.py refuses production migrations unless this names the
+      # target database exactly.
+      MIGRATION_CONFIRM: ${POSTGRES_DB:?POSTGRES_DB is required}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [internal]
+
+  # -------------------------------------------------------------------------
+  # One-shot role provisioning. Creates the restricted application role and
+  # its grants (audit_logs: SELECT/INSERT only), then proves the constraints.
+  # Runs as the owner after migrations, before the API starts. Idempotent.
+  # -------------------------------------------------------------------------
+  provision-roles:
+    build:
+      context: .
+      dockerfile: infra/docker/Dockerfile.postgres
+    image: ${COMPOSE_PROJECT_NAME}-dbadmin:local
+    restart: "no"
+    logging: *default-logging
+    entrypoint: ["bash", "/scripts/provision-db-roles.sh"]
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB is required}
+      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER is required}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      POSTGRES_APP_USER: ${POSTGRES_APP_USER:?POSTGRES_APP_USER is required}
+      POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:?POSTGRES_APP_PASSWORD is required}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      PGHOST: postgres
+      PGPORT: "5432"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    networks: [internal]
+
+  # -------------------------------------------------------------------------
+  # FastAPI/uvicorn, internal port 8001. No published ports. Uses the API
+  # image built by `migrate` (same tag, same build). Starts uvicorn only:
+  # migrations and role provisioning have already completed.
+  # -------------------------------------------------------------------------
+  api:
+    image: ${COMPOSE_PROJECT_NAME}-api:local
+    restart: unless-stopped
+    logging: *default-logging
+    environment:
+      <<: *production-env
+      # Ordinary application role, never the owning superuser.
+      DATABASE_URL: postgresql://${POSTGRES_APP_USER}:${POSTGRES_APP_PASSWORD}@postgres:5432/${POSTGRES_DB}
+    volumes:
+      # Host uploads directory, owned by the API runtime UID/GID 10001:10001.
+      - ${UPLOADS_PATH:?UPLOADS_PATH is required}:/app/var/storage
+    expose:
+      - "8001"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+      provision-roles:
+        condition: service_completed_successfully
+      # service_started, not service_healthy: a slow signature download must
+      # not block the API or bulk imports. Uploads fail closed with 503 until
+      # clamd answers.
+      clamav:
+        condition: service_started
+    command:
+      - uvicorn
+      - app.main:app
+      - --host
+      - "0.0.0.0"
+      - --port
+      - "8001"
+      # Only internal containers reach 8001 (no published port), so the
+      # proxy headers from Coolify's proxy / the web container are trusted.
+      - --proxy-headers
+      - --forwarded-allow-ips=*
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          python -c "import urllib.request,sys;
+          sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8001/ready', timeout=3).status == 200 else 1)"
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    networks: [internal]
+
+  # -------------------------------------------------------------------------
+  # Next.js standalone server, internal port 3000. The ONLY service that gets
+  # a public Coolify domain (route to service `web`, port 3000). It proxies
+  # /api/*, /health and /ready to `api:8001` over the private network.
+  # NEXT_PUBLIC_API_URL is a BUILD argument (inlined into the browser bundle):
+  # it must be the environment's https origin, and changing it needs a rebuild.
+  # -------------------------------------------------------------------------
+  web:
+    build:
+      context: .
+      dockerfile: infra/docker/Dockerfile.web
+      target: production
+      args:
+        NEXT_PUBLIC_API_URL: ${APP_ORIGIN:?APP_ORIGIN is required}
+        API_INTERNAL_URL: http://api:8001
+    image: ${COMPOSE_PROJECT_NAME}-web:local
+    restart: unless-stopped
+    logging: *default-logging
+    environment:
+      NODE_ENV: production
+      API_INTERNAL_URL: http://api:8001
+      NEXT_PUBLIC_API_URL: ${APP_ORIGIN:?APP_ORIGIN is required}
+    expose:
+      - "3000"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/en/login').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    networks: [internal]
+
+volumes:
+  # Scanner signatures and socket only. Not user data; scoped by project name
+  # because COMPOSE_PROJECT_NAME differs between staging and prod.
+  clamav_db:
+  clamav_run:
+
+networks:
+  # Private per-stack network. No fixed subnet: avoids collisions with other
+  # Coolify stacks on the same server. No service publishes a host port.
+  internal:

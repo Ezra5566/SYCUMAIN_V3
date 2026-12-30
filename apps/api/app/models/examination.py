@@ -287,6 +287,16 @@ class ExaminationResult(Base):
     #: indistinguishable from an error.
     correction_reason: Mapped[str | None] = mapped_column(String(500))
 
+    #: Stage A migration reversal. A reversed row is kept in full — score,
+    #: recorder, timestamps and audit — but is no longer a live result. The
+    #: row is never deleted and a published or corrected result is never
+    #: reversed.
+    reversed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    reversed_by_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT")
+    )
+    reversal_reason: Mapped[str | None] = mapped_column(String(500))
+
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=datetime.utcnow, nullable=False
     )
@@ -297,14 +307,23 @@ class ExaminationResult(Base):
             "supersedes_id IS NULL OR supersedes_id <> id",
             name="ck_examination_result_supersedes",
         ),
-        # One live result per student per examination. Superseded rows fall out
-        # of the index so the correction chain can grow beside them.
+        CheckConstraint(
+            "(reversed_at IS NULL AND reversed_by_id IS NULL "
+            "AND reversal_reason IS NULL) OR (reversed_at IS NOT NULL "
+            "AND reversed_by_id IS NOT NULL AND reversal_reason IS NOT NULL)",
+            name="ck_examination_result_reversal",
+        ),
+        # One live result per student per examination. Superseded and reversed
+        # rows fall out of the index so the correction chain and a corrected
+        # re-import can grow beside them.
         Index(
             "uq_examination_result_current",
             "examination_id",
             "student_id",
             unique=True,
-            postgresql_where=text("superseded_at IS NULL"),
+            postgresql_where=text(
+                "superseded_at IS NULL AND reversed_at IS NULL"
+            ),
         ),
     )
 

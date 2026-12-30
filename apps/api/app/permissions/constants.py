@@ -103,6 +103,14 @@ ALL_PERMISSIONS: dict[str, list[dict[str, str]]] = {
             "description": "Record and correct examination results",
         },
         {"codename": "exams.publish", "description": "Publish examination results"},
+        {
+            "codename": "exams.import_results",
+            "description": "Prepare and apply a historical result import",
+        },
+        {
+            "codename": "exams.approve_result_import",
+            "description": "Approve a frozen historical result import",
+        },
     ],
     "admission": [
         {
@@ -260,6 +268,9 @@ ROLE_PERMISSIONS: dict[str, list[str]] = {
         "exams.manage",
         "exams.record_results",
         "exams.publish",
+        # Migration: Management prepares and applies a historical batch, but
+        # cannot approve its own work. Approval stays Admin-only.
+        "exams.import_results",
         "announcement.view",
         "announcement.create",
         "announcement.edit",
