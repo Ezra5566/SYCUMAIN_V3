@@ -1,4 +1,3 @@
-# syntax=docker/dockerfile:1
 #
 # SYCUMAIN V3 API image.
 #
@@ -18,18 +17,34 @@
 # override it to a mirror that does not enforce the ECR anonymous pull quota.
 ARG PYTHON_IMAGE=public.ecr.aws/docker/library/python:3.11-slim
 
+# APT packages come from an HTTPS Debian mirror in mainland China. The target
+# server cannot reliably reach deb.debian.org, while this mirror answers fast.
+# Override the build argument to use another mirror without editing the file.
+ARG DEBIAN_MIRROR=https://mirrors.tuna.tsinghua.edu.cn
+
 # ---------------------------------------------------------------------------
 # Build stage: isolated virtualenv. Compilers stay out of the runtime image.
 # ---------------------------------------------------------------------------
 FROM ${PYTHON_IMAGE} AS builder
 
+ARG DEBIAN_MIRROR
+
 ENV PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
     PYTHONDONTWRITEBYTECODE=1
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    build-essential \
-    libpq-dev \
+# One layer: switch mirror, retry over IPv4, install compilers, drop lists.
+RUN APT_OPTS="-o Acquire::ForceIPv4=true -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30" \
+    && for f in /etc/apt/sources.list /etc/apt/sources.list.d/debian.sources; do \
+        if [ -f "$f" ]; then \
+            sed -i -e "s|http://deb.debian.org|${DEBIAN_MIRROR}|g" \
+                   -e "s|http://security.debian.org|${DEBIAN_MIRROR}|g" "$f"; \
+        fi; \
+    done \
+    && apt-get ${APT_OPTS} update \
+    && apt-get ${APT_OPTS} install -y --no-install-recommends \
+        build-essential \
+        libpq-dev \
     && rm -rf /var/lib/apt/lists/*
 
 # Dependencies copied first so this layer is cached until the manifest changes.
@@ -57,13 +72,23 @@ RUN python -m venv /opt/venv \
 # ---------------------------------------------------------------------------
 FROM ${PYTHON_IMAGE} AS runtime
 
+ARG DEBIAN_MIRROR
+
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     PATH="/opt/venv/bin:${PATH}"
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    ca-certificates \
-    libpq5 \
+RUN APT_OPTS="-o Acquire::ForceIPv4=true -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30" \
+    && for f in /etc/apt/sources.list /etc/apt/sources.list.d/debian.sources; do \
+        if [ -f "$f" ]; then \
+            sed -i -e "s|http://deb.debian.org|${DEBIAN_MIRROR}|g" \
+                   -e "s|http://security.debian.org|${DEBIAN_MIRROR}|g" "$f"; \
+        fi; \
+    done \
+    && apt-get ${APT_OPTS} update \
+    && apt-get ${APT_OPTS} install -y --no-install-recommends \
+        ca-certificates \
+        libpq5 \
     && rm -rf /var/lib/apt/lists/*
 
 # Fixed runtime identity. The host uploads directory must be owned by this
