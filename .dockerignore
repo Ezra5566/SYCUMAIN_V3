@@ -38,6 +38,15 @@ backups
 **/*.egg-info
 apps/api/tests
 
+# Local document storage. `apps/api/var/storage` holds development uploads,
+# seed PDFs, student documents and student photos; `var/storage-test` holds the
+# test suite's fixtures. Neither is source. `COPY apps/api/ .` used to stream
+# 3.4 MB of them into the API image (248 files), and a fresh `documents` volume
+# created from that image inherited 349 stale entries while the database had no
+# rows for them. The API creates its storage root at startup
+# (app/storage/local.py), so the directory does not need to exist in the image.
+apps/api/var
+
 # `docs/` is intentionally NOT ignored: the API image reads two reference
 # catalogues from it at runtime (see infra/docker/Dockerfile.api).
 

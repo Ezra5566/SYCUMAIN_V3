@@ -8,6 +8,7 @@ import type {
   Classroom,
   ClassSection,
   Enrollment,
+  Assessment,
   TimetableEntry,
   StudentAcademicOverview,
   TeachableStaff,
@@ -132,6 +133,30 @@ export async function listEnrollments(
   classSectionId: string
 ): Promise<Enrollment[]> {
   return apiFetch(`/api/v1/academics/classes/${classSectionId}/enrollments`);
+}
+
+export interface AssessmentPayload {
+  name: string;
+  assessment_type: Assessment["assessment_type"];
+  max_score: number;
+  weight: number;
+  due_date?: string | null;
+}
+
+export async function listAssessments(
+  classSectionId: string
+): Promise<Assessment[]> {
+  return apiFetch(`/api/v1/academics/classes/${classSectionId}/assessments`);
+}
+
+export async function createAssessment(
+  classSectionId: string,
+  payload: AssessmentPayload
+): Promise<Assessment> {
+  return apiFetch(`/api/v1/academics/classes/${classSectionId}/assessments`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
 }
 
 export async function listTimetable(

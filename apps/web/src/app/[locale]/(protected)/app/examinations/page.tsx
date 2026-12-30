@@ -581,7 +581,12 @@ function StaffExaminationsView() {
     if (!draft || !selectedId) return;
     const score = Number(draft.score);
     if (draft.score.trim() === "" || !Number.isFinite(score) || score < 0) {
-      toast.error(t("recordScore"));
+      toast.error(t("recordScoreInvalid"));
+      return;
+    }
+    const maximum = detail.data?.examination.max_score ?? null;
+    if (maximum !== null && score > maximum) {
+      toast.error(t("recordScoreMaximum", { max: maximum }));
       return;
     }
     if (draft.resultId && draft.reason.trim().length < MIN_REASON_LENGTH) {
@@ -1547,11 +1552,19 @@ function ExaminationPanel({
                             type="number"
                             dir="ltr"
                             min={0}
+                            max={examination.max_score ?? undefined}
                             value={editing.score}
                             onChange={(event) =>
                               setDraft({ ...editing, score: event.target.value })
                             }
                           />
+                          {examination.max_score !== null && (
+                            <p className="mt-1 text-xs text-muted-foreground">
+                              {t("recordScoreHint", {
+                                max: examination.max_score,
+                              })}
+                            </p>
+                          )}
                         </div>
                         <div>
                           <label className="text-xs text-muted-foreground" htmlFor={`letter-${student.student_id}`}>

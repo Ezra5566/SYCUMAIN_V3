@@ -115,7 +115,8 @@ services:
     depends_on:
       api:
         condition: service_healthy
-    command: npm run dev:docker -- --hostname 0.0.0.0
+    # No `command:` override: the image's own CMD starts the dev server, so the
+    # image and this stack cannot drift into running different commands.
 
 volumes:
   postgres_v2_data:

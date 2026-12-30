@@ -61,6 +61,11 @@ from app.models.examination import (
     ExaminationSection,
     ExaminationStatus,
 )
+from app.models.examination_import import (
+    ExaminationImportBatch,
+    ExaminationImportRow,
+    ExaminationImportStatus,
+)
 from app.models.housing import (
     Bed,
     Building,
@@ -138,6 +143,9 @@ __all__ = [
     "ExaminationResult",
     "ExaminationSection",
     "ExaminationStatus",
+    "ExaminationImportBatch",
+    "ExaminationImportRow",
+    "ExaminationImportStatus",
     "ImmigrationProfile",
     "ImmigrationReminder",
     "ImmigrationDocument",
