@@ -2033,7 +2033,14 @@
         },
         "result": {
           "recorded": "Examination result recorded",
-          "corrected": "Examination result corrected"
+          "corrected": "Examination result corrected",
+          "reversed": "Examination result reversed"
+        },
+        "import": {
+          "previewed": "Examination import previewed",
+          "approved": "Examination import approved",
+          "applied": "Examination import applied",
+          "reversed": "Examination import reversed"
         }
       }
     }
@@ -2409,7 +2416,16 @@
       "PERIOD_NOT_MAPPED_TO_SOURCE": "The academic period is not linked to the source catalogue.",
       "SECTIONS_WITHOUT_SESSIONS": "Some sections have no scheduled sessions.",
       "SECTIONS_WITHOUT_TEACHER": "Some sections have no teacher assigned.",
-      "SESSIONS_WITHOUT_ROOM": "Some sessions have no room assigned."
+      "SESSIONS_WITHOUT_ROOM": "Some sessions have no room assigned.",
+      "HIST_MIGRATION_NOT_APPROVED": "This batch has not been approved for migration.",
+      "HIST_MIGRATION_SELF_APPROVED": "The batch creator cannot approve the same batch.",
+      "HIST_MIGRATION_EXAM_MISMATCH": "The approved batch names a different examination.",
+      "HIST_MIGRATION_PERIOD_MISMATCH": "The approved batch names a different academic period.",
+      "HIST_MIGRATION_APPLIER_MISMATCH": "Only the operator who prepared the batch may apply it.",
+      "HIST_MIGRATION_REFERENCE_REQUIRED": "A migration batch needs a source reference.",
+      "HIST_MIGRATION_CHECKSUM_INVALID": "The source and preview checksums must be lowercase SHA-256 digests.",
+      "HIST_MIGRATION_APPROVER_INVALID": "The approving account does not exist or is inactive.",
+      "HIST_MIGRATION_APPROVER_NOT_ADMIN": "The approving account must hold the Admin role."
     }
   },
   "theme": {

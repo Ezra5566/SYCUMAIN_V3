@@ -2033,7 +2033,14 @@
         },
         "result": {
           "recorded": "Résultat d'examen enregistré",
-          "corrected": "Résultat d'examen corrigé"
+          "corrected": "Résultat d'examen corrigé",
+          "reversed": "Résultat d'examen annulé"
+        },
+        "import": {
+          "previewed": "Importation de résultats d'examen prévisualisée",
+          "approved": "Importation de résultats d'examen approuvée",
+          "applied": "Importation de résultats d'examen appliquée",
+          "reversed": "Importation de résultats d'examen annulée"
         }
       }
     }
@@ -2409,7 +2416,16 @@
       "PERIOD_NOT_MAPPED_TO_SOURCE": "La période académique n'est pas liée au catalogue source.",
       "SECTIONS_WITHOUT_SESSIONS": "Certaines sections n'ont pas de séances planifiées.",
       "SECTIONS_WITHOUT_TEACHER": "Certaines sections n'ont pas d'enseignant.",
-      "SESSIONS_WITHOUT_ROOM": "Certaines séances n'ont pas de salle."
+      "SESSIONS_WITHOUT_ROOM": "Certaines séances n'ont pas de salle.",
+      "HIST_MIGRATION_NOT_APPROVED": "Ce lot n'a pas été approuvé pour la migration.",
+      "HIST_MIGRATION_SELF_APPROVED": "Le créateur du lot ne peut pas approuver le même lot.",
+      "HIST_MIGRATION_EXAM_MISMATCH": "Le lot approuvé désigne un autre examen.",
+      "HIST_MIGRATION_PERIOD_MISMATCH": "Le lot approuvé désigne une autre période universitaire.",
+      "HIST_MIGRATION_APPLIER_MISMATCH": "Seul l'opérateur qui a préparé le lot peut l'appliquer.",
+      "HIST_MIGRATION_REFERENCE_REQUIRED": "Un lot de migration doit avoir une référence source.",
+      "HIST_MIGRATION_CHECKSUM_INVALID": "Les sommes de contrôle de la source et de l'aperçu doivent être des empreintes SHA-256 en minuscules.",
+      "HIST_MIGRATION_APPROVER_INVALID": "Le compte approbateur n'existe pas ou est inactif.",
+      "HIST_MIGRATION_APPROVER_NOT_ADMIN": "Le compte approbateur doit avoir le rôle Administrateur."
     }
   },
   "theme": {

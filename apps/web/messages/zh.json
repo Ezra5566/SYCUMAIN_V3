@@ -2033,7 +2033,14 @@
         },
         "result": {
           "recorded": "已录入考试成绩",
-          "corrected": "已更正考试成绩"
+          "corrected": "已更正考试成绩",
+          "reversed": "已撤销考试成绩"
+        },
+        "import": {
+          "previewed": "已预览考试成绩导入",
+          "approved": "已批准考试成绩导入",
+          "applied": "已应用考试成绩导入",
+          "reversed": "已撤销考试成绩导入"
         }
       }
     }
@@ -2409,7 +2416,16 @@
       "PERIOD_NOT_MAPPED_TO_SOURCE": "该学期尚未关联源目录。",
       "SECTIONS_WITHOUT_SESSIONS": "部分教学班尚无排课。",
       "SECTIONS_WITHOUT_TEACHER": "部分教学班尚未分配教师。",
-      "SESSIONS_WITHOUT_ROOM": "部分课程节次尚未分配教室。"
+      "SESSIONS_WITHOUT_ROOM": "部分课程节次尚未分配教室。",
+      "HIST_MIGRATION_NOT_APPROVED": "未批准该批次进行迁移。",
+      "HIST_MIGRATION_SELF_APPROVED": "批次创建者不能批准同一批次。",
+      "HIST_MIGRATION_EXAM_MISMATCH": "已批准的批次指向另一场考试。",
+      "HIST_MIGRATION_PERIOD_MISMATCH": "已批准的批次指向另一个学期。",
+      "HIST_MIGRATION_APPLIER_MISMATCH": "只有准备该批次的操作员才能应用它。",
+      "HIST_MIGRATION_REFERENCE_REQUIRED": "迁移批次需要来源参考信息。",
+      "HIST_MIGRATION_CHECKSUM_INVALID": "来源和预览校验和必须为小写 SHA-256 摘要。",
+      "HIST_MIGRATION_APPROVER_INVALID": "审批账户不存在或已停用。",
+      "HIST_MIGRATION_APPROVER_NOT_ADMIN": "审批账户必须具有管理员角色。"
     }
   },
   "theme": {

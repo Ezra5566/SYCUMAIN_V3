@@ -28,7 +28,7 @@ from app.models.academic import (
     Enrollment,
     ProgramOffering,
 )
-from app.models.admission import AcademicAdmission
+from app.models.admission import AcademicAdmission, AcademicAdmissionStatusHistory
 from app.models.examination import Examination, ExaminationResult, ExaminationSection
 from app.models.examination_import import (
     ExaminationImportBatch,
@@ -661,6 +661,18 @@ class RaceWorld:
             db.execute(
                 delete(Enrollment).where(Enrollment.student_id.in_(student_ids))
             )
+            admission_ids = [
+                row[0]
+                for row in db.query(AcademicAdmission.id)
+                .filter(AcademicAdmission.student_id.in_(student_ids))
+                .all()
+            ]
+            if admission_ids:
+                db.execute(
+                    delete(AcademicAdmissionStatusHistory).where(
+                        AcademicAdmissionStatusHistory.admission_id.in_(admission_ids)
+                    )
+                )
             db.execute(
                 delete(AcademicAdmission).where(
                     AcademicAdmission.student_id.in_(student_ids)

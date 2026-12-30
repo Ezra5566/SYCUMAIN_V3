@@ -182,6 +182,17 @@ const DYNAMIC_KEYS = {
     "academic.grade.updated",
     "dormitory.absence.recorded",
     "dormitory.absence.corrected",
+    "examination.created",
+    "examination.updated",
+    "examination.cancelled",
+    "examination.results.published",
+    "examination.result.recorded",
+    "examination.result.corrected",
+    "examination.result.reversed",
+    "examination.import.previewed",
+    "examination.import.approved",
+    "examination.import.applied",
+    "examination.import.reversed",
   ],
   // Mirrors the statuses app.services.immigration.calculate_document_status
   // returns. These are derived from expiry dates, so a value the catalog cannot

@@ -2033,7 +2033,14 @@
         },
         "result": {
           "recorded": "تم تسجيل نتيجة امتحان",
-          "corrected": "تم تصحيح نتيجة امتحان"
+          "corrected": "تم تصحيح نتيجة امتحان",
+          "reversed": "تم التراجع عن نتيجة الامتحان"
+        },
+        "import": {
+          "previewed": "تمت معاينة استيراد نتائج الامتحان",
+          "approved": "تمت الموافقة على استيراد نتائج الامتحان",
+          "applied": "تم تطبيق استيراد نتائج الامتحان",
+          "reversed": "تم التراجع عن استيراد نتائج الامتحان"
         }
       }
     }
@@ -2409,7 +2416,16 @@
       "PERIOD_NOT_MAPPED_TO_SOURCE": "الفصل الدراسي غير مرتبط بدليل المصدر.",
       "SECTIONS_WITHOUT_SESSIONS": "بعض الشعب ليس لديها حصص مجدولة.",
       "SECTIONS_WITHOUT_TEACHER": "بعض الشعب ليس لديها مدرّس.",
-      "SESSIONS_WITHOUT_ROOM": "بعض الحصص ليس لديها قاعة."
+      "SESSIONS_WITHOUT_ROOM": "بعض الحصص ليس لديها قاعة.",
+      "HIST_MIGRATION_NOT_APPROVED": "لم تتم الموافقة على هذه الدفعة للترحيل.",
+      "HIST_MIGRATION_SELF_APPROVED": "لا يمكن لمنشئ الدفعة الموافقة على الدفعة نفسها.",
+      "HIST_MIGRATION_EXAM_MISMATCH": "تشير الدفعة المعتمدة إلى اختبار آخر.",
+      "HIST_MIGRATION_PERIOD_MISMATCH": "تشير الدفعة المعتمدة إلى فصل دراسي آخر.",
+      "HIST_MIGRATION_APPLIER_MISMATCH": "لا يجوز إلا للمشغّل الذي أعدّ الدفعة تطبيقها.",
+      "HIST_MIGRATION_REFERENCE_REQUIRED": "تحتاج دفعة الترحيل إلى مرجع مصدر.",
+      "HIST_MIGRATION_CHECKSUM_INVALID": "يجب أن تكون مجاميع التحقق للمصدر والمعاينة بصيغة SHA-256 بأحرف صغيرة.",
+      "HIST_MIGRATION_APPROVER_INVALID": "حساب الموافقة غير موجود أو غير نشط.",
+      "HIST_MIGRATION_APPROVER_NOT_ADMIN": "يجب أن يملك حساب الموافقة دور المسؤول."
     }
   },
   "theme": {

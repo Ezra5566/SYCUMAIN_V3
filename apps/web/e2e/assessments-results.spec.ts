@@ -196,7 +196,16 @@ test.describe("examination result entry", () => {
 
     const enrolled = await page.request.post(
       `${API_BASE}/api/v1/academics/classes/${section.id}/enrollments`,
-      { data: { student_id: student.id } },
+      {
+        data: {
+          student_id: student.id,
+          // The selected student's current placement can belong to an earlier
+          // intake than the active period, and late enrollment requires a
+          // recorded admin authorization reason.
+          authorization_reason: "Approved for examination result entry verification",
+          authorization_reference: "E2E-C2",
+        },
+      },
     );
     expect(enrolled.ok()).toBeTruthy();
 
