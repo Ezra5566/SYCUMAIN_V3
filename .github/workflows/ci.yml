@@ -298,9 +298,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # Accept both Docker Hub (`FROM node:24`) and registry mirrors
-          # (`FROM public.ecr.aws/docker/library/node:24-alpine`).
-          image_major="$(sed -nE 's/^FROM ([^ ]*\/)?node:([0-9][0-9]*).*/\2/p' infra/docker/Dockerfile.web | head -1)"
+          # The base image is a global ARG so CI can override the mirror. Check
+          # the default used by deployments, accepting both Docker Hub
+          # (`node:24`) and registry mirrors
+          # (`public.ecr.aws/docker/library/node:24-alpine`).
+          image_major="$(sed -nE 's/^ARG NODE_IMAGE=([^ ]*\/)?node:([0-9][0-9]*).*/\2/p' infra/docker/Dockerfile.web | head -1)"
           if [ "$image_major" != "$NODE_VERSION" ]; then
             echo "::error::Dockerfile.web builds on node:${image_major:-unknown} but NODE_VERSION is $NODE_VERSION."
             exit 1
@@ -322,6 +324,9 @@ jobs:
           push: false
           # Loaded into the daemon so the checks below can inspect it.
           load: true
+          # CI pulls from a Docker Hub mirror to avoid the ECR anonymous quota.
+          build-args: |
+            PYTHON_IMAGE=mirror.gcr.io/library/python:3.11-slim
           tags: sycumain-api:ci
 
       - name: Build the production web image
@@ -337,6 +342,7 @@ jobs:
           load: true
           build-args: |
             NEXT_PUBLIC_API_URL=https://portal.example.invalid
+            NODE_IMAGE=mirror.gcr.io/library/node:24-alpine
           tags: sycumain-web:ci
 
       - name: Images must not contain environment files or private keys

@@ -13,8 +13,11 @@
 # `images` job fails if this major and ci.yml's NODE_VERSION ever disagree.
 # ---------------------------------------------------------------------------
 # Base image comes from the AWS public ECR mirror of the official Docker
-# image; docker.io is blocked/throttled from the target server.
-FROM public.ecr.aws/docker/library/node:24-alpine AS base
+# image; docker.io is blocked/throttled from the target server. CI and the
+# disposable E2E stack override NODE_IMAGE to avoid the ECR anonymous pull
+# quota.
+ARG NODE_IMAGE=public.ecr.aws/docker/library/node:24-alpine
+FROM ${NODE_IMAGE} AS base
 WORKDIR /app
 ARG PNPM_VERSION=12.23.0
 RUN npm install --global pnpm@${PNPM_VERSION}

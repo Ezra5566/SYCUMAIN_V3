@@ -5734,22 +5734,34 @@ export interface components {
         };
         /** Body_housing_import_apply_endpoint_api_v1_housing_import_apply_post */
         Body_housing_import_apply_endpoint_api_v1_housing_import_apply_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Body_housing_import_preview_endpoint_api_v1_housing_import_preview_post */
         Body_housing_import_preview_endpoint_api_v1_housing_import_preview_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Body_import_students_endpoint_api_v1_students_import_post */
         Body_import_students_endpoint_api_v1_students_import_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Body_preview_api_v1_examination_imports_preview_post */
         Body_preview_api_v1_examination_imports_preview_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Body_replace_existing_document_api_v1_documents__document_id__replace_post */
@@ -5758,7 +5770,10 @@ export interface components {
             description?: string | null;
             /** Expires On */
             expires_on?: string | null;
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
             /** Student Visible */
             student_visible?: boolean | null;
@@ -5767,7 +5782,10 @@ export interface components {
         };
         /** Body_upload_immigration_doc_api_v1_students__student_id__immigration_documents_post */
         Body_upload_immigration_doc_api_v1_students__student_id__immigration_documents_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Body_upload_new_document_api_v1_documents_post */
@@ -5776,7 +5794,10 @@ export interface components {
             description?: string | null;
             /** Document Type */
             document_type: string;
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
             /** Student Id */
             student_id?: string | null;
@@ -5790,7 +5811,10 @@ export interface components {
         };
         /** Body_upload_student_photo_api_v1_students__student_id__photo_put */
         Body_upload_student_photo_api_v1_students__student_id__photo_put: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /**
